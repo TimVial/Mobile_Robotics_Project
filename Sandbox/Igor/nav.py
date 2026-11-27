@@ -128,29 +128,41 @@ def path_cell_to_pos(path, res):
     return [((col + 0.5) * res, (row + 0.5) * res) for row, col in path]
 
 
-def global_navigation(obstacle_map, robot_pos, goal_pos, res, r_robot, margine, w = 5.0, drop_rate = 100.0):
 
-    costs = create_costmap(obstacle_map, res, r_robot, margine, w, drop_rate)
+def global_navigation(obstacle_map, robot_pos, goal_pos):
 
-    start_cell = pos_to_cell(robot_pos, res)
-    goal_cell = pos_to_cell(goal_pos, res)
+    """Plan a path between continuous positions using an obstacle cost map.
 
-    path = astar(costs, start_cell, goal_cell, res)
+    Args:
+        obstacle_map: Array of false/true <=> free/occupied for 1cm x 1cm square
+        robot_pos: (x, y) in [mm]
+        goal_pos: (x, y) in [mm]
+
+    Returns:
+        A list of path points in world coordinates, or None if no path exists.
+    """
+
+    # --- Global Navigation Parameters ---
+    map_resolution = 10 # [mm]
+    w         = 5.0
+    drop_rate = 100.0
+    r_robot   = 80 # [mm]
+    margine   = 20 # [mm]
+
+
+    costs = create_costmap(obstacle_map, map_resolution, r_robot, margine, w, drop_rate)
+    start_cell = pos_to_cell(robot_pos, map_resolution)
+    goal_cell = pos_to_cell(goal_pos, map_resolution)
+    path = astar(costs, start_cell, goal_cell, map_resolution)
 
     if path is None: return None
 
-    return path_cell_to_pos(path, res)
+    return path_cell_to_pos(path, map_resolution)
 
 
 '''
 we asume we know 
 '''
-
-
-
-
-
-
 
 
 
