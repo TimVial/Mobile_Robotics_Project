@@ -263,7 +263,7 @@ class Local:
         base = 0
         corr = 0
 
-        # Provjera povratka tokom pracenja zida i prolaska ivice.
+        # Rejoin the path while following a wall or passing an edge.
         if self.mode == "FOLLOW_WALL" or self.mode == "PASS_EDGE":
 
             if self.dist_from_path > self.REJOIN_MM:
@@ -276,8 +276,6 @@ class Local:
             ):
                 self.target_heading = self.path_heading
                 self.mode = "ALIGN_PATH"
-
-
 
         if self.mode == "FOLLOW_PATH" or self.mode == "SEEK_PATH":
 
@@ -552,47 +550,3 @@ class Local:
         )
 
         return v, omega, self.mode
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

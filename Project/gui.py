@@ -82,6 +82,11 @@ def grid_to_mask(arena, cells):
     return cv2.resize(np.flipud(cells).astype(np.uint8), arena.shape, interpolation=cv2.INTER_NEAREST)
 
 
+def square(img):
+    top = (img.shape[0] - img.shape[1]) // 2
+    return img[top:top + img.shape[1]]
+
+
 def fit(img, width):
     return cv2.resize(img, (width, img.shape[0] * width // img.shape[1]))
 
@@ -179,7 +184,7 @@ class Gui:
 
     def show(self, arena, frame, z=None, ekf=None, navigator=None, goal=None, prox=None):
         if arena.grid is None:
-            self.camera.value = jpeg(caption(fit(frame, arena.shape[0]), ["Map not detected: show the four corner markers"]))
+            self.camera.value = jpeg(caption(fit(square(frame), arena.shape[0]), ["Map not detected: show the four corner markers"]))
             self.map.value = jpeg(solid(arena.shape[::-1], (255, 255, 255)))
             return self.badge("MAP NOT DETECTED", "")
         now = time.monotonic()
@@ -197,7 +202,7 @@ class Gui:
         cv2.warpPerspective(views[0], arena.homography, frame.shape[1::-1], camera, cv2.WARP_INVERSE_MAP,
                             cv2.BORDER_TRANSPARENT)
         cv2.polylines(camera, [arena.corners.astype(np.int32)], True, VISION, 2, cv2.LINE_AA)
-        camera = fit(camera, arena.shape[0])
+        camera = fit(square(camera), arena.shape[0])
         if ekf is not None and self.on("Info"):
             (x, y, theta), (sx, sy, st) = ekf.pose, np.sqrt(np.diag(ekf.covariance))
             seen = "measuring" if z is not None else f"hidden for {now - self.last_seen:4.1f} s: wheels only"

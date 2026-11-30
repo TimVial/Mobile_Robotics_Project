@@ -1,4 +1,4 @@
-from local_nav_2 import Local
+from local_nav import Local
 from motion_control import twist_to_wheels, wheels_to_targets
 from nav import global_navigation
 
