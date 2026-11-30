@@ -4,7 +4,7 @@ import numpy as np
 
 RES = 10
 ROBOT_RADIUS = 80
-MARGIN = 25
+MARGIN = 40
 NEIGHBOURS = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)]
 
 

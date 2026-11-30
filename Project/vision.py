@@ -6,8 +6,13 @@ THRESHOLD = 60
 MIN_AREA = 850
 MIN_AREA_CIRCLE = 20
 MIN_CELL_VALUE = 100
-CORNER_IDS = (0, 1, 2, 3)
 ROBOT_ID = 4
+
+FREE = 0
+OBSTACLE = 1
+THYMIO = 2
+FINISH = 3
+MARGIN = 4
 
 VIEW_WIDTH = 800
 CELL_MM = 10
@@ -15,8 +20,179 @@ CORNER_MASK_MM = 60
 ROBOT_MASK_MM = 100
 MARKER_AHEAD_OF_AXLE_MM = 0
 
-detector = cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50),
-                                   cv2.aruco.DetectorParameters())
+aruco_dict = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
+detector = cv2.aruco.ArucoDetector(aruco_dict, cv2.aruco.DetectorParameters())
+
+def detect_aruco(img):
+    corners, ids, _ = detector.detectMarkers(img)
+    results = []
+    if ids is None:
+        return results
+
+    for marker_id, c in zip(ids.flatten(), corners):
+        c = c.reshape(4, 2)                       
+        center = c.mean(axis=0)
+        front = (c[0] + c[1]) / 2                 
+        back = (c[2] + c[3]) / 2                  
+        theta = np.arctan2(front[1] - back[1], front[0] - back[0])
+        results.append((int(marker_id), (int(center[0]), int(center[1])), np.degrees(theta), c))
+    
+    return results
+
+def aruco_corners(img, ids=(0, 1, 2, 3)):
+    corners, found_ids, _ = detector.detectMarkers(img)
+    markers = {}
+    if found_ids is not None:
+        markers = {int(i): c.reshape(4, 2) for i, c in zip(found_ids.flatten(), corners)}
+    if not all(i in markers for i in ids):
+        return None, markers
+    pts = np.array([markers[i].mean(axis=0) for i in ids], dtype="float32")
+    
+    return pts, markers
+
+def warp_from_points(img, pts, size=None):
+    tl, tr, br, bl = pts
+    if size is None:
+        width = int(max(np.linalg.norm(tr - tl), np.linalg.norm(br - bl)))
+        height = int(max(np.linalg.norm(bl - tl), np.linalg.norm(br - tr)))
+    else:
+        width, height = size
+    dst = np.array([[0, 0], [width - 1, 0],
+                    [width - 1, height - 1], [0, height - 1]], dtype="float32")
+    M = cv2.getPerspectiveTransform(pts, dst)
+    warped = cv2.warpPerspective(img, M, (width, height))
+    
+    return warped
+    
+def detect_obstacles(img):
+    img_gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    _, thresh = cv2.threshold(img_gray, THRESHOLD, 255, cv2.THRESH_BINARY_INV)
+    
+    analysis = cv2.connectedComponentsWithStats(thresh, 4, cv2.CV_32S)
+    (totalLabels, label_ids, values, centroid) = analysis
+    
+    walls = np.zeros(thresh.shape, dtype="uint8")
+    
+    for i in range(1, totalLabels):
+        area = values[i, cv2.CC_STAT_AREA]  
+
+        if (area > MIN_AREA) :
+            componentMask = (label_ids == i).astype("uint8") * 255
+            walls = cv2.bitwise_or(walls, componentMask)
+            
+    return walls
+    
+def find_light(mask):
+    contour, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+    if not contour:
+        return None
+
+    largest = max(contour, key=cv2.contourArea)
+    
+    if cv2.contourArea(largest) < MIN_AREA_CIRCLE:
+        return None
+    
+    M = cv2.moments(largest)
+
+    if M['m00'] == 0:
+        return None
+    
+    cx = int(M['m10']/M['m00'])
+    cy = int(M['m01']/M['m00'])
+
+    return cx, cy
+
+def detect_finish(img):
+    img_hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    
+    lower1 = np.array([0, 120, 70])
+    upper1 = np.array([10, 255, 255])
+
+    lower2 = np.array([170, 120, 70])
+    upper2 = np.array([179, 255, 255])
+
+    mask1 = cv2.inRange(img_hsv, lower1, upper1)
+    mask2 = cv2.inRange(img_hsv, lower2, upper2)
+    mask = cv2.bitwise_or(mask1, mask2)
+
+    kernel = np.ones((5, 5), np.uint8)
+
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
+
+    finish_coord = find_light(mask)
+
+    if finish_coord == None:
+        return None
+
+    return finish_coord
+
+def detect_thymio(warped):
+    corners, ids, _ = detector.detectMarkers(warped)
+    if ids is None:
+        return None
+    
+    for marker_id, c in zip(ids.flatten(), corners):
+        if int(marker_id) == ROBOT_ID:
+            c = c.reshape(4, 2)
+            center = c.mean(axis=0)
+            front = (c[0] + c[1]) / 2
+            back = (c[2] + c[3]) / 2
+            theta = np.arctan2(front[1] - back[1], front[0] - back[0])
+            
+            return (int(center[0]), int(center[1])), theta
+    
+    return None
+    
+def add_safety_margin(grid, margin):
+    wall_mask = (grid == 1).astype(np.uint8)
+
+    size = 2*margin + 1
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
+    dilated = cv2.dilate(wall_mask, kernel)
+
+    grid[(dilated == 1) & (grid == 0)] = MARGIN
+    return grid
+
+def to_grid_walls(walls, margin, rows, cols):
+    grid = overlay = np.zeros((rows, cols), dtype=np.uint8)
+    h, w = walls.shape
+    
+    for r in range(rows):
+        for c in range(cols):
+            y_start = int(r*h/rows)
+            y_end   = int((r + 1)*h/rows)
+            x_start = int(c*w/cols)
+            x_end   = int((c + 1)*w/cols)
+            
+            cell = walls[y_start:y_end, x_start:x_end]
+            if np.mean(cell) > MIN_CELL_VALUE:
+                grid[r, c] = OBSTACLE 
+            else:
+                grid[r, c] = FREE
+
+    grid = add_safety_margin(grid, margin=margin)
+    
+    return grid
+
+def to_grid_pos(grid, thymio_coord, finish_coord, rows, cols, h, w):
+    if thymio_coord != None:
+        x_thymio, y_thymio = thymio_coord[0]
+        
+        c = int(x_thymio*cols/w)
+        r = int(y_thymio*rows/h)
+        c_end = int(c + 5*np.cos(thymio_coord[1]))
+        r_end = int(r + 5*np.sin(thymio_coord[1]))
+        
+        grid[r, c] = THYMIO
+
+    if finish_coord != None:
+        x_finish, y_finish = finish_coord
+        r = int(y_finish*rows/h)
+        c = int(x_finish*cols/w)
+        grid[r, c] = FINISH
+    
+    return grid
 
 
 class Camera:
@@ -46,55 +222,6 @@ class Camera:
         self.running = False
 
 
-def aruco_corners(img, ids=CORNER_IDS):
-    corners, found_ids, _ = detector.detectMarkers(img)
-    markers = {} if found_ids is None else {int(i): c.reshape(4, 2) for i, c in zip(found_ids.flatten(), corners)}
-    if not all(i in markers for i in ids):
-        return None, markers
-    return np.float32([markers[i].mean(axis=0) for i in ids]), markers
-
-
-def detect_obstacles(img):
-    _, thresh = cv2.threshold(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), THRESHOLD, 255, cv2.THRESH_BINARY_INV)
-    count, labels, stats, _ = cv2.connectedComponentsWithStats(thresh, 4, cv2.CV_32S)
-    large = [i for i in range(1, count) if stats[i, cv2.CC_STAT_AREA] > MIN_AREA]
-    return np.isin(labels, large).astype(np.uint8) * 255
-
-
-def to_grid_walls(walls, rows, cols):
-    return cv2.resize(walls, (cols, rows), interpolation=cv2.INTER_AREA) > MIN_CELL_VALUE
-
-
-def find_light(mask):
-    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    if not contours:
-        return None
-    largest = max(contours, key=cv2.contourArea)
-    M = cv2.moments(largest)
-    if cv2.contourArea(largest) < MIN_AREA_CIRCLE or M["m00"] == 0:
-        return None
-    return int(M["m10"] / M["m00"]), int(M["m01"] / M["m00"])
-
-
-def detect_finish(img):
-    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-    red = cv2.inRange(hsv, np.array([0, 120, 70]), np.array([10, 255, 255]))
-    red |= cv2.inRange(hsv, np.array([170, 120, 70]), np.array([179, 255, 255]))
-    return find_light(cv2.morphologyEx(red, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)))
-
-
-def detect_thymio(warped):
-    corners, ids, _ = detector.detectMarkers(warped)
-    if ids is None:
-        return None
-    for marker_id, c in zip(ids.flatten(), corners):
-        if int(marker_id) == ROBOT_ID:
-            c = c.reshape(4, 2)
-            front, back = (c[0] + c[1]) / 2, (c[2] + c[3]) / 2
-            return c.mean(axis=0), np.arctan2(front[1] - back[1], front[0] - back[0])
-    return None
-
-
 class Arena:
 
     def __init__(self, size_mm):
@@ -110,7 +237,7 @@ class Arena:
         return int(mm[0] * self.scale), int(self.shape[1] - mm[1] * self.scale)
 
     def warp(self, frame):
-        return cv2.warpPerspective(frame, self.homography, self.shape)
+        return warp_from_points(frame, self.corners, self.shape)
 
     def hide_markers(self, img, robot):
         width, height = self.size
@@ -121,27 +248,27 @@ class Arena:
         return img
 
     def scan(self, frame):
-        corners, _ = aruco_corners(frame)
-        if corners is None:
+        pts, _ = aruco_corners(frame)
+        if pts is None:
             return False
         w, h = self.shape
-        self.corners = corners
-        self.homography = cv2.getPerspectiveTransform(corners, np.float32([[0, 0], [w, 0], [w, h], [0, h]]))
-        top = self.warp(frame)
-        walls = detect_obstacles(self.hide_markers(top, self.robot(top)))
+        self.corners = pts
+        self.homography = cv2.getPerspectiveTransform(pts, np.float32([[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]]))
+        warped = self.warp(frame)
+        walls = detect_obstacles(self.hide_markers(warped, self.robot(warped)))
         rows, cols = (self.size[::-1] / CELL_MM).astype(int)
-        self.grid = np.flipud(to_grid_walls(walls, rows, cols))
+        self.grid = np.flipud(to_grid_walls(walls, margin=0, rows=rows, cols=cols) == OBSTACLE)
         return True
 
-    def robot(self, top):
-        found = detect_thymio(top)
-        if found is None:
+    def robot(self, warped):
+        thymio_coord = detect_thymio(warped)
+        if thymio_coord is None:
             return None
-        center, theta = found
+        center, theta = thymio_coord
         heading = -theta
         x, y = self.to_mm(center) - MARKER_AHEAD_OF_AXLE_MM * np.array([np.cos(heading), np.sin(heading)])
         return np.array([x, y, heading])
 
-    def goal(self, top, robot=None):
-        found = detect_finish(self.hide_markers(top.copy(), robot))
-        return None if found is None else self.to_mm(found)
+    def goal(self, warped, robot=None):
+        finish_coord = detect_finish(self.hide_markers(warped.copy(), robot))
+        return None if finish_coord is None else self.to_mm(finish_coord)
