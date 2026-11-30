@@ -4,20 +4,14 @@ import numpy as np
 
 RES = 10
 ROBOT_RADIUS = 80
-MARGIN = 20
-WEIGHT = 5.0
-DROP_RATE = 100.0
+MARGIN = 25
 NEIGHBOURS = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)]
 
 
-def create_costmap(obstacle_map, res=RES, r_robot=ROBOT_RADIUS, margin=MARGIN, w=WEIGHT, drop_rate=DROP_RATE):
-    free = np.pad(obstacle_map, 1, constant_values=1) == 0
-    dists = cv2.distanceTransform(free.astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)[1:-1, 1:-1] * res
-    dists = np.maximum(dists - np.sqrt(2) * res, 0)
-    safe_dist = r_robot + margin
-    costs = 1.0 + w * np.exp(-np.maximum(dists - safe_dist, 0) / drop_rate)
-    costs[dists <= safe_dist] = np.inf
-    return costs
+def create_costmap(obstacle_map, res=RES, r_robot=ROBOT_RADIUS, margin=MARGIN):
+    free = (obstacle_map == 0).astype(np.uint8)
+    clearance = cv2.distanceTransform(free, cv2.DIST_L2, cv2.DIST_MASK_PRECISE) * res - res / 2
+    return np.where(clearance < r_robot + margin, np.inf, 1.0)
 
 
 def astar(costs, start, goal, res):

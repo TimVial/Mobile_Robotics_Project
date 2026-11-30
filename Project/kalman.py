@@ -4,6 +4,7 @@ import numpy as np
 WHEEL_DISTANCE = 95.0                                 # b, distance between the wheels (Thymio cheat sheet)
 SPEED_VARIANCE = 1.55                                 # var(v) [mm^2/s^2], measured on our robot (Exercise 8 method)
 ANGULAR_SPEED_VARIANCE = 9.06e-4                      # var(omega) [rad^2/s^2], measured on our robot
+SPEED_SAMPLE_PERIOD = 0.1                             # T_s [s], time between the speed samples of these variances
 CAMERA_VARIANCES = [1.0, 1.0, np.radians(1.0) ** 2]  # R: var(x), var(y) [mm^2], var(theta) [rad^2], assumed
 
 
@@ -37,8 +38,8 @@ class ExtendedKalmanFilter:
         motion_jacobian = np.array([[1.0, 0.0, -distance * np.sin(heading)],
                                     [0.0, 1.0, distance * np.cos(heading)],
                                     [0.0, 0.0, 1.0]])
-        # Q: a speed error integrated over dt gives a pose error of variance sigma^2 * dt^2
-        motion_noise = np.diag([SPEED_VARIANCE, SPEED_VARIANCE, ANGULAR_SPEED_VARIANCE]) * dt**2
+        # Q: speed noise of density sigma^2 * T_s integrated over dt, so the growth does not depend on the loop rate
+        motion_noise = np.diag([SPEED_VARIANCE, SPEED_VARIANCE, ANGULAR_SPEED_VARIANCE]) * SPEED_SAMPLE_PERIOD * dt
         # Sigma_bar = G Sigma G^T + Q
         self.covariance = motion_jacobian @ self.covariance @ motion_jacobian.T + motion_noise
 
