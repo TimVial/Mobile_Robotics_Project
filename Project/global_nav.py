@@ -1,17 +1,28 @@
 import heapq
+import math
 import cv2
 import numpy as np
 
 RES = 10
 ROBOT_RADIUS = 80
 MARGIN = 40
+WEIGHT = 5.0
+BORDER_WEIGHT = 2.0
+DROP_RATE = 100.0
 NEIGHBOURS = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)]
 
 
-def create_costmap(obstacle_map, res=RES, r_robot=ROBOT_RADIUS, margin=MARGIN):
-    free = (obstacle_map == 0).astype(np.uint8)
-    clearance = cv2.distanceTransform(free, cv2.DIST_L2, cv2.DIST_MASK_PRECISE) * res - res / 2
-    return np.where(clearance < r_robot + margin, np.inf, 1.0)
+def edge_distance(free, res):
+    return cv2.distanceTransform(free.astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE) * res - res / 2
+
+
+def create_costmap(obstacle_map, res=RES):
+    safe = ROBOT_RADIUS + MARGIN
+    to_obstacle = edge_distance(obstacle_map == 0, res)
+    to_border = edge_distance(np.pad(np.ones(obstacle_map.shape), 1), res)[1:-1, 1:-1]
+    costs = 1 + WEIGHT * np.exp(-(to_obstacle - safe) / DROP_RATE) + BORDER_WEIGHT * np.exp(-to_border / DROP_RATE)
+    costs[to_obstacle < safe] = np.inf
+    return costs
 
 
 def astar(costs, start, goal, res):
@@ -23,11 +34,11 @@ def astar(costs, start, goal, res):
             raise ValueError("cannot go to obstacle")
 
     def h(cell):
-        return res * np.hypot(cell[0] - goal[0], cell[1] - goal[1])
+        return res * math.hypot(cell[0] - goal[0], cell[1] - goal[1])
 
+    cost, free = costs.tolist(), np.isfinite(costs).tolist()
     start, goal = tuple(start), tuple(goal)
-    g = np.full((rows, cols), np.inf)
-    g[start] = 0.0
+    g = {start: 0.0}
     parent = {}
     frontier = [(h(start), 0.0, start)]
     while frontier:
@@ -43,13 +54,13 @@ def astar(costs, start, goal, res):
         x, y = curr
         for dx, dy in NEIGHBOURS:
             nx, ny = x + dx, y + dy
-            if not (0 <= nx < rows and 0 <= ny < cols) or not np.isfinite(costs[nx, ny]):
+            if not (0 <= nx < rows and 0 <= ny < cols) or not free[nx][ny]:
                 continue
-            if dx and dy and not (np.isfinite(costs[x, ny]) and np.isfinite(costs[nx, y])):
+            if dx and dy and not (free[x][ny] and free[nx][y]):
                 continue
-            new_g = g[curr] + (costs[nx, ny] + costs[curr]) / 2 * res * np.hypot(dx, dy)
-            if new_g < g[nx, ny]:
-                g[nx, ny] = new_g
+            new_g = g[curr] + (cost[nx][ny] + cost[x][y]) / 2 * res * math.hypot(dx, dy)
+            if new_g < g.get((nx, ny), math.inf):
+                g[(nx, ny)] = new_g
                 parent[(nx, ny)] = curr
                 heapq.heappush(frontier, (new_g + h((nx, ny)), new_g, (nx, ny)))
     return None

@@ -19,6 +19,7 @@ CELL_MM = 10
 CORNER_MASK_MM = 60
 ROBOT_MASK_MM = 100
 MARKER_AHEAD_OF_AXLE_MM = 0
+DARK_FRACTION = 0.5
 
 aruco_dict = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
 detector = cv2.aruco.ArucoDetector(aruco_dict, cv2.aruco.DetectorParameters())
@@ -255,7 +256,9 @@ class Arena:
         self.corners = pts
         self.homography = cv2.getPerspectiveTransform(pts, np.float32([[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]]))
         warped = self.warp(frame)
-        walls = detect_obstacles(self.hide_markers(warped, self.robot(warped)))
+        paper = np.median(cv2.cvtColor(warped, cv2.COLOR_BGR2GRAY))
+        normalized = cv2.convertScaleAbs(warped, alpha=THRESHOLD / (DARK_FRACTION * paper))
+        walls = detect_obstacles(self.hide_markers(normalized, self.robot(warped)))
         rows, cols = (self.size[::-1] / CELL_MM).astype(int)
         self.grid = np.flipud(to_grid_walls(walls, margin=0, rows=rows, cols=cols) == OBSTACLE)
         return True
