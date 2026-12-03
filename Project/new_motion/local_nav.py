@@ -62,15 +62,9 @@ class Local:
         self.count = 0
         self.lost = 0
 
-    def stop(self):
-
-        self.mode = "IDLE"
-
-        return 0.0, 0.0, self.mode
-
     def _start_avoid(self, prox):
 
-        if self.mode == "FOLLOW_PATH":
+        if self.mode == "FOLLOW_PATH" or self.mode == "SEEK_PATH":
 
             strongest = 2
 
@@ -125,7 +119,7 @@ class Local:
         if not math.isfinite(dt) or dt <= 0:
             raise ValueError("dt must be positive seconds")
 
-        if self.mode == "IDLE" or self.mode == "DONE":
+        if self.mode == "DONE":
             return 0.0, 0.0, self.mode
 
         prox = [int(value) for value in prox_values]
@@ -145,9 +139,9 @@ class Local:
             if self.dist_from_path > self.REJOIN_MM:
                 self.left_path = True
 
-            elif self.left_path and self.path_progress >= self.hit_progress and front < self.CLEAR:
-                self.target_heading = self.path_heading
-                self.mode = "ALIGN_PATH"
+            elif self.left_path and self.path_progress >= self.hit_progress and front < self.CLEAR and max(prox[:5]) < self.APPROACH:
+                self.left_path = False
+                self.mode = "SEEK_PATH"
 
         if self.mode == "FOLLOW_PATH" or self.mode == "SEEK_PATH":
 
@@ -312,19 +306,6 @@ class Local:
 
             else:
                 v, omega = self.motion.follow_heading(self.pass_heading, heading, base=80, max_corr=25)
-
-        elif self.mode == "ALIGN_PATH":
-
-            if front >= self.CLEAR or self.dist_from_path > self.REJOIN_MM:
-                self.left_path = False
-                self._start_avoid(prox)
-
-            else:
-                v, omega, aligned = self.motion.rotate_to(self.target_heading, heading)
-
-                if aligned:
-                    self.left_path = False
-                    self.mode = "FOLLOW_PATH"
 
         else:
             raise RuntimeError("Unknown local navigation mode")
