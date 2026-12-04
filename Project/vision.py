@@ -181,8 +181,6 @@ def to_grid_pos(grid, thymio_coord, finish_coord, rows, cols, h, w):
         
         c = int(x_thymio*cols/w)
         r = int(y_thymio*rows/h)
-        c_end = int(c + 5*np.cos(thymio_coord[1]))
-        r_end = int(r + 5*np.sin(thymio_coord[1]))
         
         grid[r, c] = THYMIO
 
@@ -190,10 +188,10 @@ def to_grid_pos(grid, thymio_coord, finish_coord, rows, cols, h, w):
         x_finish, y_finish = finish_coord
         r = int(y_finish*rows/h)
         c = int(x_finish*cols/w)
+        
         grid[r, c] = FINISH
     
     return grid
-
 
 class Camera:
 
@@ -220,7 +218,6 @@ class Camera:
 
     def release(self):
         self.running = False
-
 
 class Arena:
 
