@@ -1,7 +1,7 @@
 import numpy as np
 from local_nav import LocalNavigation
 from motion_control import PathFollower, twist_to_wheels, wheels_to_targets
-from nav import global_navigation
+from global_nav import global_navigation
 
 REPLAN_MM = 100
 

@@ -9,7 +9,8 @@ import numpy as np
 from IPython.display import display
 
 from kalman import CAMERA_VARIANCES
-from nav import create_costmap
+from global_nav import create_costmap
+from local_nav import AVOIDANCE_MODES
 
 PROX_AT_CONTACT = 5739.9
 PROX_PER_MM = 33.947
@@ -49,7 +50,7 @@ LAYERS = {
 }
 BUTTONS = [("Go to target", "play", "success"), ("Stop", "stop", "danger"), ("Scan map", "refresh", "info"),
            ("Clear", "eraser", "warning"), ("Quit", "power-off", "")]
-BADGES = {"IDLE": "#78909c", "STOPPED": "#78909c", "DONE": "#2e7d32", "NO PATH": "#c62828",
+BADGES = {"IDLE": "#78909c", "SCANNING MAP": "#78909c", "DONE": "#2e7d32", "NO PATH": "#c62828",
           "ROBOT NOT DETECTED": "#c62828", "MAP NOT DETECTED": "#c62828"}
 
 
@@ -182,22 +183,22 @@ class Gui:
             self.margin = cv2.findContours(forbidden, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)[0]
         return self.obstacles, self.margin
 
-    def show(self, arena, frame, z=None, ekf=None, navigator=None, goal=None, prox=None):
+    def show(self, arena, frame, z=None, ekf=None, path=None, state="IDLE", goal=None, prox=None):
         if arena.grid is None:
             self.camera.value = jpeg(caption(fit(square(frame), arena.shape[0]), ["Map not detected: show the four corner markers"]))
             self.map.value = jpeg(solid(arena.shape[::-1], (255, 255, 255)))
             return self.badge("MAP NOT DETECTED", "")
         now = time.monotonic()
-        avoiding = navigator is not None and navigator.avoiding
+        avoiding = state in AVOIDANCE_MODES
         if z is not None:
             self.last_fix, self.last_seen = z, now
         if ekf is not None:
             record(self.trail, avoiding, arena.to_px(ekf.pose))
             record(self.history, z is not None, (now, np.sqrt(np.linalg.eigvalsh(ekf.covariance[:2, :2])[1])))
-        state = "ROBOT NOT DETECTED" if ekf is None else navigator.state if navigator else "IDLE"
+        state = "ROBOT NOT DETECTED" if ekf is None else state
         views = [arena.warp(frame), solid(arena.shape[::-1], (255, 255, 255)).copy()]
         for view in views:
-            self.draw(view, arena, z, ekf, navigator, goal, prox)
+            self.draw(view, arena, z, ekf, path, goal, prox)
         camera = frame.copy()
         cv2.warpPerspective(views[0], arena.homography, frame.shape[1::-1], camera, cv2.WARP_INVERSE_MAP,
                             cv2.BORDER_TRANSPARENT)
@@ -213,15 +214,15 @@ class Gui:
         self.badge(state, f"camera {'&#10003;' if z is not None else '&#10007;'} &nbsp; "
                           f"goal {'&#10003;' if goal is not None else '&#10007;'} &nbsp; {self.fps:.0f} fps", avoiding)
 
-    def draw(self, img, arena, z, ekf, navigator, goal, prox):
+    def draw(self, img, arena, z, ekf, path, goal, prox):
         px = arena.to_px
         obstacles, margin = self.static_layers(arena)
         if self.on("Obstacles"):
             blend(img, obstacles, solid(img.shape[:2], OBSTACLE), 0.55)
         if self.on("Margin"):
             cv2.drawContours(img, margin, -1, MARGIN_LINE, 2, cv2.LINE_AA)
-        if navigator is not None and navigator.path and self.on("Global path"):
-            cv2.polylines(img, [np.array([px(p) for p in navigator.path])], False, GLOBAL_PATH, 2, cv2.LINE_AA)
+        if path and self.on("Global path"):
+            cv2.polylines(img, [np.array([px(p) for p in path])], False, GLOBAL_PATH, 2, cv2.LINE_AA)
         if self.on("Trail"):
             for avoiding, points in self.trail:
                 cv2.polylines(img, [np.array(points)], False, AVOIDING if avoiding else FOLLOWING, 3, cv2.LINE_AA)

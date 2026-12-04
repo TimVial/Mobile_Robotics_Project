@@ -5,7 +5,7 @@ from tdmclient import ClientAsync, aw
 
 import vision as vis
 from kalman import ExtendedKalmanFilter
-from nav import global_navigation
+from global_nav import global_navigation
 from local_nav import Local, read_proximity
 from motion_control import PathFollower, twist_to_wheels, wheels_to_targets
 
