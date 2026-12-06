@@ -77,8 +77,9 @@ def path_cell_to_pos(path, res):
 
 def nearest_free(costs, cell):
     free = np.argwhere(np.isfinite(costs))
-    if if len(free):
-        return tuple(free[np.argmin(np.hypot(*(free - cell).T))]
+
+    if len(free):
+        return tuple(free[np.argmin(np.hypot(*(free - cell).T))])
     else:
         return cell
 
