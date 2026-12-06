@@ -1,11 +1,12 @@
 import numpy as np
 
 # Filter parameters (units: mm, s, rad)
-WHEEL_DISTANCE = 95.0                                 # b, distance between the wheels (Thymio cheat sheet)
-SPEED_VARIANCE = 1.55                                 # var(v) [mm^2/s^2], measured on our robot (Exercise 8 method)
-ANGULAR_SPEED_VARIANCE = 9.06e-4                      # var(omega) [rad^2/s^2], measured on our robot
-SPEED_SAMPLE_PERIOD = 0.1                             # T_s [s], time between the speed samples of these variances
-CAMERA_VARIANCES = [1.0, 1.0, np.radians(1.0) ** 2]  # R: var(x), var(y) [mm^2], var(theta) [rad^2], assumed
+WHEEL_DISTANCE = 95.0                    # b, distance between the wheels (Thymio cheat sheet)
+SPEED_VARIANCE = 4.27                    # var(v) [mm^2/s^2], measurements/speed_sensor/speed_measurement.ipynb
+ANGULAR_SPEED_VARIANCE = 4.31e-5         # var(omega) [rad^2/s^2], same run
+SPEED_SAMPLE_PERIOD = 0.1                # T_s [s], time between the speed samples of these variances
+CAMERA_VARIANCES = [0.134, 0.150, 1.89e-4]  # R: var(x), var(y) [mm^2], var(theta) [rad^2],
+                                            # measurements/vision_/vision_measurement.ipynb
 
 
 def wrap_angle(angle):
