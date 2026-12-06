@@ -77,7 +77,10 @@ def path_cell_to_pos(path, res):
 
 def nearest_free(costs, cell):
     free = np.argwhere(np.isfinite(costs))
-    return tuple(free[np.argmin(np.hypot(*(free - cell).T))]) if len(free) else cell
+    if if len(free):
+        return tuple(free[np.argmin(np.hypot(*(free - cell).T))]
+    else:
+        return cell
 
 
 def global_navigation(obstacle_map, robot_pos, goal_pos):
