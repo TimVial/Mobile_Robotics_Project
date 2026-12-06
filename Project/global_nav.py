@@ -5,7 +5,7 @@ import numpy as np
 
 RES = 10
 ROBOT_RADIUS = 80
-MARGIN = 40
+MARGIN = 20
 WEIGHT = 5.0
 BORDER_WEIGHT = 2.0
 DROP_RATE = 100.0
